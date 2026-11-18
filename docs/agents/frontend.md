@@ -16,6 +16,12 @@ Native headings, paragraphs, forms, lists, and layout elements remain useful sem
 
 Use theme tokens and component variants. Let a parent own layout; let controls own their visual treatment. Change shared component variants deliberately rather than restyling individual instances. The installed `@shadcn/lint` diagnostics explain the accepted replacement.
 
+## Interface copy
+
+Write the fewest words that let a person act. Headings name the thing ("Children"), buttons say what happens ("Add parents"), and values speak for themselves. Do not add subtitles that explain what a label, colour or list means; structure and position carry that. A legend is for marks whose meaning people cannot infer, in one short phrase per mark. `project/no-meta-copy` catches known repeats; the copy check in `ui-review.md` catches the rest.
+
+Search and pick lists use shadcn-svelte Command and Select, not native `<datalist>` or `<select>`.
+
 ## Exclusions
 
 Treat `src/lib/components/ui/` as copied upstream primitives for lint policy purposes. Add authored behavior in the owning feature. Updating the copied primitives requires type checks and interaction verification; their lint exclusion does not waive review. The small shared `utils.ts` module remains authored and linted.

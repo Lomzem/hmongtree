@@ -127,3 +127,131 @@ describe('Select diagnostics', () => {
 		).toEqual([]);
 	});
 });
+
+describe('Command diagnostics', () => {
+	it('rejects a native datalist used for search suggestions', () => {
+		const messages = lint(
+			'<input list="names" /><datalist id="names"><option value="Nia Yang"></option></datalist>',
+			'prefer-shadcn-command',
+			'Example.svelte'
+		);
+		expect(messages).toHaveLength(1);
+		expect(messages[0]?.message).toContain('Command');
+	});
+});
+
+describe('layout shift diagnostics', () => {
+	it.each([
+		[
+			'a field that appears when a box is ticked',
+			'<label><input type="checkbox" bind:checked={dead} />Has died</label>{#if dead}<label>Year died<input bind:value={died} /></label>{/if}'
+		],
+		[
+			'a field in an else branch',
+			'{#if together}<span>Together</span>{:else}<label>Until<input bind:value={to} /></label>{/if}'
+		],
+		[
+			'an error message that appears inside a form',
+			'<form>{#if error}<p role="alert">{error}</p>{/if}<button>Save</button></form>'
+		],
+		['a conditional native select', '{#if more}<select><option>One</option></select>{/if}'],
+		['a conditional textarea', '{#if more}<textarea bind:value={note}></textarea>{/if}'],
+		['a conditional status message', '{#if saved}<p role="status">Saved</p>{/if}'],
+		['a conditional log', '{#if busy}<ol role="log"><li>Step</li></ol>{/if}'],
+		['a conditional aria-live region', '{#if saved}<p aria-live="polite">Saved</p>{/if}'],
+		['a role written as an expression', '{#if error}<p role={"alert"}>{error}</p>{/if}'],
+		[
+			'a role chosen between live roles',
+			'{#if note}<p role={error ? "alert" : "status"}>{note}</p>{/if}'
+		],
+		['a dynamic element with a static input tag', '{#if more}<svelte:element this="input" />{/if}'],
+		[
+			'a dynamic element with a literal input expression',
+			'{#if more}<svelte:element this={"input"} />{/if}'
+		],
+		[
+			'a conditional shared Input component',
+			"<script>import { Input } from '#lib/components/ui/input/index.js';</script>{#if more}<Input bind:value={name} />{/if}"
+		],
+		[
+			'a conditional shared Select',
+			'<script>import * as Select from \'#lib/components/ui/select/index.js\';</script>{#if more}<Select.Root type="single"></Select.Root>{/if}'
+		],
+		[
+			'a field shown only when a list is empty',
+			'{#each names as name}<span>{name}</span>{:else}<input bind:value={first} />{/each}'
+		],
+		[
+			'a conditional field inside a conditionally opened form',
+			'{#if open}<form>{#if more}<input bind:value={name} />{/if}</form>{/if}'
+		]
+	])('rejects %s', (_, code) => {
+		const messages = lint(code, 'no-conditional-field', 'Example.svelte');
+		expect(messages).toHaveLength(1);
+		expect(messages[0]?.message).toContain('docs/agents/lint.md#no-conditional-field');
+	});
+
+	it.each([
+		['a disabled field', '<label>Until<input bind:value={to} disabled={together} /></label>'],
+		['a reserved message slot', '<form><p role="alert">{error}</p><button>Save</button></form>'],
+		[
+			'a whole form opened conditionally',
+			'{#if open}<form><input bind:value={name} /></form>{/if}'
+		],
+		[
+			'a whole dialog opened conditionally',
+			'{#if open}<dialog open><input bind:value={name} /></dialog>{/if}'
+		],
+		[
+			'one field for each item in a list',
+			'<form>{#each names as name}<input value={name} />{/each}</form>'
+		],
+		['a conditional note that is not live', '{#if note}<p role={"note"}>{note}</p>{/if}'],
+		[
+			'conditional components and text',
+			'{#if parents}<PersonFields />{/if}{#if note}<p>{note}</p>{/if}'
+		]
+	])('accepts %s', (_, code) => {
+		expect(lint(code, 'no-conditional-field', 'Example.svelte')).toEqual([]);
+	});
+});
+
+describe('interface copy diagnostics', () => {
+	it.each<[string, string, string]>([
+		[
+			'<p class="rel">Labels show how each person is related to Chue</p>',
+			'Example.svelte',
+			'describesInterface'
+		],
+		['<h3>All children, oldest first</h3>', 'Example.svelte', 'announcesOrder'],
+		[
+			'const relativeTo = (x: string) => `Labels show how each person is related to ${x}`;',
+			'messages.ts',
+			'describesInterface'
+		],
+		["const allChildren = 'All children, oldest first';", 'messages.ts', 'announcesOrder'],
+		['<input placeholder="Click here to find someone" />', 'Example.svelte', 'instructsObvious'],
+		[
+			"const hint = 'Colours show which marriage a child belongs to';",
+			'messages.ts',
+			'describesInterface'
+		]
+	])('rejects %s', (code, filename, messageId) => {
+		const messages = lint(code, 'no-meta-copy', filename);
+		expect(messages).toHaveLength(1);
+		expect(messages[0]?.messageId).toBe(messageId);
+		expect(messages[0]?.message).toContain('docs/agents/lint.md#no-meta-copy');
+	});
+
+	it.each<[string, string]>([
+		['<h2>Nia Yang</h2><p>b. 1990</p><button>Show both on the cloth</button>', 'Example.svelte'],
+		[
+			"const words = { legendEnded: 'Ended by death or divorce', legendBead: 'Birth order', older: 'Older than Nia' };",
+			'messages.ts'
+		],
+		["const note = 'Their parents are partners'; const key = 'labels';", 'messages.ts'],
+		['<h3>Children</h3><ol><li>Nia</li></ol>', 'Example.svelte']
+	])('accepts names, values and actions in %s', (code, filename) => {
+		expect(lint(code, 'no-meta-copy', filename)).toEqual([]);
+	});
+});

@@ -1,0 +1,96 @@
+(() => {
+	const controls =
+		'input, button, select, textarea, [role=alert], [role=status], [role=log], [aria-live]';
+	const describe = (el) => el.outerHTML.slice(0, 80);
+	const box = (r) =>
+		`${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
+	const scrollers = (root) => {
+		const list = [document.scrollingElement, ...root.querySelectorAll('*')];
+		for (let el = root; el; el = el.parentElement) list.push(el);
+		return list.filter(Boolean);
+	};
+	const shifts = [];
+	new PerformanceObserver((list) => shifts.push(...list.getEntries())).observe({
+		type: 'layout-shift'
+	});
+	const settle = () =>
+		Promise.all(
+			document
+				.getAnimations()
+				.filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+				.map((a) => a.finished.catch(() => null))
+		).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	const probe = {
+		state: null,
+		settle,
+		arm(selector) {
+			const root = document.querySelector(selector);
+			if (!root) return `no element matches ${selector}`;
+			const visible = [root, ...root.querySelectorAll('*')].filter((el) => {
+				const r = el.getBoundingClientRect();
+				return r.width > 0 || r.height > 0;
+			});
+			if (visible.length === 0) return `${selector} has nothing visible to measure`;
+			shifts.length = 0;
+			this.state = {
+				selector,
+				root,
+				rects: new Map(visible.map((el) => [el, el.getBoundingClientRect()])),
+				controls: new Set(root.querySelectorAll(controls)),
+				scroll: new Map(scrollers(root).map((el) => [el, [el.scrollLeft, el.scrollTop]])),
+				worst: new Map()
+			};
+			return `armed ${visible.length} elements`;
+		},
+		sample() {
+			for (const [el, a] of this.state.rects) {
+				if (!el.isConnected) continue;
+				const b = el.getBoundingClientRect();
+				const d = Math.max(
+					Math.abs(a.left - b.left),
+					Math.abs(a.top - b.top),
+					Math.abs(a.width - b.width),
+					Math.abs(a.height - b.height)
+				);
+				if (d > 0.5 && d > (this.state.worst.get(el)?.d ?? 0))
+					this.state.worst.set(el, { d, a, b });
+			}
+		},
+		watch(ms = 600) {
+			const end = performance.now() + ms;
+			return new Promise((done) => {
+				const tick = () => {
+					this.sample();
+					if (performance.now() < end) requestAnimationFrame(tick);
+					else done();
+				};
+				requestAnimationFrame(tick);
+			});
+		},
+		report() {
+			const s = this.state;
+			if (!s) return ['not armed'];
+			this.sample();
+			const out = [];
+			for (const [el, [x, y]] of s.scroll) {
+				if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y))
+					out.push(
+						`scroll changed on ${describe(el).slice(0, 40)}: measurement contaminated, re-arm`
+					);
+			}
+			if (!s.root.isConnected) out.push(`${s.selector} was replaced`);
+			for (const [el, w] of s.worst) out.push(`${describe(el)} ${box(w.a)} -> ${box(w.b)}`);
+			for (const el of s.controls) if (!el.isConnected) out.push(`removed ${describe(el)}`);
+			const now = document.querySelector(s.selector);
+			for (const el of now ? now.querySelectorAll(controls) : [])
+				if (!s.controls.has(el)) out.push(`added ${describe(el)}`);
+			for (const e of shifts) {
+				if ((e.sources ?? []).some((src) => src.node && now?.contains(src.node)))
+					out.push(`layout-shift entry ${e.value.toFixed(4)}`);
+			}
+			return out;
+		}
+	};
+	window.__layout = probe;
+	return 'layout probe ready';
+})();

@@ -19,6 +19,26 @@ it.each([
 	],
 	[
 		'src/lib/features/auth/SetupNotice.svelte',
+		'<input list="names" /><datalist id="names"></datalist>',
+		'project/prefer-shadcn-command'
+	],
+	[
+		'src/lib/features/auth/SetupNotice.svelte',
+		'{#if dead}<input bind:value={died} />{/if}',
+		'project/no-conditional-field'
+	],
+	[
+		'src/lib/features/auth/SetupNotice.svelte',
+		'<p>Labels show how each person is related to Chue</p>',
+		'project/no-meta-copy'
+	],
+	[
+		'src/lib/features/auth/configuration.ts',
+		"export const allChildren = 'All children, oldest first';",
+		'project/no-meta-copy'
+	],
+	[
+		'src/lib/features/auth/SetupNotice.svelte',
 		'<!-- eslint-disable project/no-comments --><p>Text</p>',
 		'project/no-comments'
 	],
@@ -29,7 +49,9 @@ it.each([
 	]
 ])('enforces the repository policy for %s', async (filePath, source, ruleId) => {
 	const results = await new ESLint().lintText(source, { filePath });
-	expect(results.flatMap((result) => result.messages.map((message) => message.ruleId))).toContain(
-		ruleId
-	);
+	const errors = results
+		.flatMap((result) => result.messages)
+		.filter((message) => message.severity === 2)
+		.map((message) => message.ruleId);
+	expect(errors).toContain(ruleId);
 });

@@ -184,6 +184,201 @@ const preferShadcnSelect: Rule.RuleModule = {
 	}
 };
 
+const isDatalistElement = (node: AST.SvelteElement): boolean =>
+	node.kind === 'html' && node.name.name === 'datalist';
+
+const preferShadcnCommand: Rule.RuleModule = {
+	meta: metadata('prefer-shadcn-command', 'Use the shared shadcn-svelte Command for search', {
+		forbidden:
+			"Compose Command (inside Popover for a combobox) from '#lib/components/ui/command/index.js' with the project's fuzzy matcher instead of a native datalist. See docs/agents/lint.md#prefer-shadcn-command."
+	}),
+	create(context) {
+		return {
+			SvelteElement(node: unknown) {
+				if (isSvelteElement(node) && isDatalistElement(node)) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+				}
+			}
+		};
+	}
+};
+
+const fieldTags = new Set(['input', 'select', 'textarea']);
+const liveRoles = new Set(['alert', 'status', 'log']);
+const boundaryTags = new Set(['form', 'dialog']);
+const fieldComponentSource =
+	/\/components\/ui\/(?:input|input-otp|textarea|select|checkbox|radio-group|switch)(?:\/|$)/;
+
+const isExpression = (value: unknown): value is Expression =>
+	typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string';
+
+const literalStrings = (value: unknown): string[] | undefined => {
+	if (!isExpression(value)) return undefined;
+	if (value.type === 'Literal') return typeof value.value === 'string' ? [value.value] : undefined;
+	if (value.type === 'TemplateLiteral') {
+		const [quasi, ...rest] = value.quasis;
+		const cooked = quasi?.value.cooked;
+		return typeof cooked === 'string' && rest.length === 0 ? [cooked] : undefined;
+	}
+	if (value.type !== 'ConditionalExpression') return undefined;
+	const both = [literalStrings(value.consequent), literalStrings(value.alternate)];
+	return both.every((item) => item !== undefined) ? both.flat() : undefined;
+};
+
+const attributeValues = (node: AST.SvelteElement, name: string): string[] | undefined => {
+	const attribute = node.startTag.attributes.find(
+		(item): item is AST.SvelteAttribute => item.type === 'SvelteAttribute' && item.key.name === name
+	);
+	if (!attribute) return undefined;
+	if (attribute.value.length !== 1) return [];
+	const [value] = attribute.value;
+	if (value?.type === 'SvelteLiteral') return [value.value];
+	return (value?.type === 'SvelteMustacheTag' && literalStrings(value.expression)) || [];
+};
+
+const staticTagName = (node: AST.SvelteElement): string | undefined => {
+	if (node.kind === 'html') return node.name.name;
+	if (node.kind !== 'special' || node.name.name !== 'svelte:element') return undefined;
+	const directive = node.startTag.attributes.find(
+		(item): item is AST.SvelteSpecialDirective => item.type === 'SvelteSpecialDirective'
+	);
+	const [tag] =
+		(directive && literalStrings(directive.expression)) ?? attributeValues(node, 'this') ?? [];
+	return tag;
+};
+
+const componentRoot = (node: AST.SvelteElement): string | undefined => {
+	if (node.kind !== 'component') return undefined;
+	const { name } = node;
+	if (name.type === 'Identifier') return name.name;
+	if (name.type !== 'SvelteMemberExpressionName' || name.property.name !== 'Root') return undefined;
+	return name.object.type === 'Identifier' ? name.object.name : undefined;
+};
+
+const isLiveRegion = (node: AST.SvelteElement): boolean =>
+	(attributeValues(node, 'role') ?? []).some((role) => liveRoles.has(role)) ||
+	attributeValues(node, 'aria-live') !== undefined;
+
+const isNativeFieldOrLiveRegion = (node: AST.SvelteElement): boolean => {
+	const tag = staticTagName(node);
+	return tag !== undefined && (fieldTags.has(tag) || isLiveRegion(node));
+};
+
+const hasParent = (value: unknown): value is { parent: unknown } =>
+	typeof value === 'object' && value !== null && 'parent' in value;
+
+const isConditional = (value: unknown): boolean =>
+	typeof value === 'object' &&
+	value !== null &&
+	'type' in value &&
+	(value.type === 'SvelteIfBlock' || value.type === 'SvelteElseBlock');
+
+const isBoundary = (value: unknown): boolean =>
+	isSvelteElement(value) && boundaryTags.has(staticTagName(value) ?? '');
+
+const mountedConditionally = (node: AST.SvelteElement): boolean => {
+	let at: unknown = node.parent;
+	while (hasParent(at) && !isBoundary(at)) {
+		if (isConditional(at)) return true;
+		at = at.parent;
+	}
+	return false;
+};
+
+const noConditionalField: Rule.RuleModule = {
+	meta: metadata('no-conditional-field', 'Keep form fields and messages mounted', {
+		forbidden:
+			'Do not add or remove a form field or message with {#if}: controls after it can move. Keep it mounted and set disabled, or reserve the message space. See docs/agents/lint.md#no-conditional-field.'
+	}),
+	create(context) {
+		const fieldComponents = new Set<string>();
+		const components: { node: AST.SvelteElement; name: string }[] = [];
+		return {
+			ImportDeclaration(node) {
+				if (!fieldComponentSource.test(String(node.source.value))) return;
+				for (const specifier of node.specifiers) fieldComponents.add(specifier.local.name);
+			},
+			SvelteElement(node: unknown) {
+				if (!isSvelteElement(node) || !mountedConditionally(node)) return;
+				const name = componentRoot(node);
+				if (name !== undefined) components.push({ node, name });
+				if (isNativeFieldOrLiveRegion(node)) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+				}
+			},
+			'Program:exit'() {
+				for (const { node } of components.filter((item) => fieldComponents.has(item.name))) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+				}
+			}
+		};
+	}
+};
+
+const metaCopyPatterns: [RegExp, string][] = [
+	[
+		/\b(labels?|icons?|colou?rs?|badges?|lines?|threads?|beads?|numbers?|this (?:page|panel|list|section|view|screen|card|tree))\s+(?:show|shows|mean|means|indicate|indicates|display|displays|represent|represents|tell|tells)\b/i,
+		'describesInterface'
+	],
+	[
+		/\b(?:click|tap|press) (?:here|below|above)\b|\bhere you can\b|\byou can (?:see|use|find|view)\b/i,
+		'instructsObvious'
+	],
+	[
+		/\b(?:oldest|youngest|newest|latest|earliest) first\b|\b(?:sorted|ordered|arranged|listed) (?:by|from)\b|\bin (?:alphabetical|chronological|birth) order\b/i,
+		'announcesOrder'
+	]
+];
+
+const metaCopyIn = (text: string) =>
+	/\s/.test(text.trim())
+		? metaCopyPatterns.find(([pattern]) => pattern.test(text))?.[1]
+		: undefined;
+
+const textOf = (node: unknown): string | undefined => {
+	if (typeof node !== 'object' || node === null || !('type' in node)) return undefined;
+	if ((node.type === 'SvelteText' || node.type === 'SvelteLiteral') && 'value' in node)
+		return typeof node.value === 'string' ? node.value : undefined;
+	if (node.type === 'Literal' && 'value' in node && typeof node.value === 'string')
+		return node.value;
+	if (
+		node.type === 'TemplateElement' &&
+		'value' in node &&
+		typeof node.value === 'object' &&
+		node.value !== null &&
+		'cooked' in node.value
+	)
+		return typeof node.value.cooked === 'string' ? node.value.cooked : undefined;
+	return undefined;
+};
+
+const noMetaCopy: Rule.RuleModule = {
+	meta: metadata('no-meta-copy', 'Keep interface copy to names, values, and actions', {
+		describesInterface:
+			'Remove text that explains what the interface already shows; put a real meaning in a legend entry or an accessible name. See docs/agents/lint.md#no-meta-copy.',
+		instructsObvious:
+			'Remove the instruction; name the control by what it does. See docs/agents/lint.md#no-meta-copy.',
+		announcesOrder:
+			'Remove the ordering note; show order through structure (an ordered list, numbers, or position). See docs/agents/lint.md#no-meta-copy.'
+	}),
+	create(context) {
+		const check = (node: unknown) => {
+			const text = textOf(node);
+			const messageId = text === undefined ? undefined : metaCopyIn(text);
+			if (
+				!messageId ||
+				typeof node !== 'object' ||
+				node === null ||
+				!('loc' in node) ||
+				!isSourceLocation(node.loc)
+			)
+				return;
+			context.report({ loc: node.loc, messageId });
+		};
+		return { SvelteText: check, SvelteLiteral: check, Literal: check, TemplateElement: check };
+	}
+};
+
 export default {
 	meta: { name: 'hmongtree', version: '1.0.0' },
 	rules: {
@@ -191,6 +386,9 @@ export default {
 		'no-throw': noThrow,
 		'no-error-construction': noErrorConstruction,
 		'no-comments': noComments,
-		'prefer-shadcn-select': preferShadcnSelect
+		'prefer-shadcn-select': preferShadcnSelect,
+		'prefer-shadcn-command': preferShadcnCommand,
+		'no-conditional-field': noConditionalField,
+		'no-meta-copy': noMetaCopy
 	}
 };

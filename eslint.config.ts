@@ -15,6 +15,7 @@ export default defineConfig(
 		'build/',
 		'coverage/',
 		'convex/_generated/',
+		'.scratch/',
 		'src/lib/components/ui/'
 	]),
 	{ linterOptions: { noInlineConfig: true } },
@@ -32,6 +33,11 @@ export default defineConfig(
 			'project/no-error-construction': 'error',
 			'project/no-comments': 'error'
 		}
+	},
+	{
+		files: ['src/**/*.ts', 'src/**/*.svelte'],
+		ignores: ['**/*.test.ts', '**/*.spec.ts'],
+		rules: { 'project/no-meta-copy': 'error' }
 	},
 	{
 		files: ['**/*.ts', '**/*.svelte'],
@@ -55,6 +61,8 @@ export default defineConfig(
 		},
 		rules: {
 			'project/prefer-shadcn-select': 'error',
+			'project/prefer-shadcn-command': 'error',
+			'project/no-conditional-field': 'error',
 			'shadcn/no-arbitrary-values': 'error',
 			'shadcn/no-inline-styles': 'error',
 			'shadcn/no-restyle': ['error', { allow: ['layout'] }]
