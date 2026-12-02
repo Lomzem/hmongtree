@@ -6,6 +6,7 @@ pre-commit:
     secrets:
       run: bun run check:secrets
 pre-push:
-  commands:
-    secrets:
-      run: gitleaks git --log-opts="--branches --tags" --redact=100 --no-banner
+  scripts:
+    'secrets.sh':
+      runner: sh
+      use_stdin: true
