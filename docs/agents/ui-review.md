@@ -14,7 +14,7 @@ Use fresh-context subagents: two GPT-6.1-Sol judges at High reasoning effort and
 
 Every judge steps through every in-scope journey, inspects desktop and mobile layouts, and combines deterministic checks with rendered visual evidence. Use the shared verification recipe; create a separate owned browser tab and evidence directory per judge. Browser tabs in one profile can share cookies. Serialize sign-in/sign-out or other shared session mutations, or use genuinely separate profiles/accounts and synthetic data. A separate worktree/port does not isolate the configured Clerk/Convex backend.
 
-Each judge writes only `.scratch/hmong-family-tree/verification/<candidate>/<judge>/report.md` and that judge's artifacts. Use identities `sol-a`, `sol-b`, `opus`. Report model, effort, fresh-context task receipt, candidate identity, browser/viewport, actual journeys, actions/results, checks, screenshots, limitations, category scores, overall score and actionable findings. The coordinator reads all three reports only after independent scoring is complete. Three reports, not one report copied three times.
+Each judge writes only `/tmp/hmongtree-verify/<candidate>/<judge>/report.md` and that judge's artifacts. Use identities `sol-a`, `sol-b`, `opus`. Report model, effort, fresh-context task receipt, candidate identity, browser/viewport, actual journeys, actions/results, checks, screenshots, limitations, category scores, overall score and actionable findings. The coordinator reads all three reports only after independent scoring is complete. Three reports, not one report copied three times.
 
 ## Shared rubric
 
@@ -45,4 +45,4 @@ Accept only when all three judges independently give the same final candidate an
 
 After a failure, fix findings and start a new review round on the new candidate with fresh-context judges. All three evaluate that final candidate; earlier scores do not carry across revisions. Do not lower the threshold, omit a failing journey, average judges' scores, or reuse an obsolete approval. There is no fixed number of rounds and no promise that the gate will pass. If progress stalls, report the specific blocker while leaving the UI unaccepted.
 
-The coordinator verifies candidate identities, models/settings, evidence and all three scores, then records acceptance or remaining blockers in the task spec. This is a manual evidence gate; CI's `verify` command checks repository quality and does not certify visual acceptance. It does not trigger CodeRabbit or deployment.
+The coordinator verifies candidate identities, models/settings, evidence and all three scores, then reports acceptance or remaining blockers in the pull request description or final summary. This is a manual evidence gate; CI's `verify` command checks repository quality and does not certify visual acceptance. It does not trigger CodeRabbit or deployment.

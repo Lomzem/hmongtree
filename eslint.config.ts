@@ -15,7 +15,6 @@ export default defineConfig(
 		'build/',
 		'coverage/',
 		'convex/_generated/',
-		'.scratch/',
 		'src/lib/components/ui/'
 	]),
 	{ linterOptions: { noInlineConfig: true } },

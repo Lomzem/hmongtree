@@ -6,4 +6,3 @@ coverage/
 bun.lock
 convex/_generated/
 src/lib/components/ui/
-.scratch/

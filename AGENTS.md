@@ -14,15 +14,9 @@ Authored code must pass the enforced comment, exception, nesting, and type-safet
 
 Before authentication work, read `docs/agents/auth.md`. Before deployment, external service calls, or review automation changes, read `docs/agents/operations.md` for free-tier and manual-review constraints.
 
-Use the scripts in `package.json` as the command reference. Complete type checks, lint, behavioral tests, build, and fully redacted secret checks before shipping. Record decisions and verification in the existing `.scratch/<feature>/spec.md` at task boundaries.
+Use the scripts in `package.json` as the command reference. Complete type checks, lint, behavioral tests, build, and fully redacted secret checks before shipping.
 
 ## Agent skills
-
-Before creating, fetching, or updating issues and specs, read `docs/agents/issue-tracker.md`.
-
-Before triaging issues, read `docs/agents/triage-labels.md`.
-
-Before exploring the codebase, read `docs/agents/domain.md`.
 
 Before driving the app or verifying UI changes, read `.agents/skills/verify-hmongtree/SKILL.md`. Before accepting a UI increment, follow the three-judge gate in `docs/agents/ui-review.md`.
 

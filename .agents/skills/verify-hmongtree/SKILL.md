@@ -56,7 +56,7 @@ Limits: the probe compares geometry from the moment it is armed until 600ms afte
 
 ## Evidence
 
-Create a unique directory under `.scratch/hmong-family-tree/verification/`; judges use the candidate/judge layout in the review contract. Record revision and uncommitted file identity, environment mode, viewport/browser, journey/entry point, each action and resulting state, deterministic assertions and pass/fail, limitations, and artifact paths in `report.md`.
+Create a unique directory under `/tmp/hmongtree-verify/`; judges use the candidate/judge layout in the review contract. Record revision and uncommitted file identity, environment mode, viewport/browser, journey/entry point, each action and resulting state, deterministic assertions and pass/fail, limitations, and artifact paths in `report.md`.
 
 Capture before/after screenshots with `preview_snapshot` using `save: true`; filter its returned metadata as described above and copy the PNG from `screenshotPath` into the evidence directory. Saved-screenshot calls may return only the file path; request a separate unsaved snapshot for the accessibility tree. Obtain a fresh ARIA ref after every screenshot/snapshot before acting. Inspect each action's error state and verify the resulting URL/rendered state after navigation settles; a successful click receipt alone does not prove navigation. Save the filtered accessibility tree alongside the screenshots. Capture both action and outcome. Inspect screenshots for clipping, spacing, visual order and actual rendered text, rather than inferring them from source. A screenshot or automated scan alone does not prove WCAG conformance. Record unavailable screen-reader or actual device coverage honestly.
 

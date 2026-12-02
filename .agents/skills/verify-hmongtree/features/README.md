@@ -20,10 +20,6 @@ Record feature ID and every entry point exercised, action/result evidence, brows
 - [Protected workspace](workspace.md): access control, backend confirmation, refresh and sign-out.
 - [Setup state](setup.md): usable guidance when provider configuration is missing.
 
-## Prototype branch only
-
-- [Family exploration prototypes](prototype.md): ten synthetic, nonpersistent UI alternatives with a separate user-requested Sol XHigh screenshot-vision gate. This does not mark production family features implemented.
-
 ## Not implemented
 
-Family entry/editing, invitations, family exploration, two-person relationship comparison, lifetime names, optional photos, localization, account-free local persistence/structured downloads, owner-enabled guest links and export remain planned. Add their real user entry points here when implemented. They have no passing proof or review score today. Guest viewing/editing policy is resolved in the decision map; no guest path is implemented.
+Family entry/editing, invitations, family exploration, two-person relationship comparison, lifetime names, optional photos, localization, account-free local persistence/structured downloads, owner-enabled guest links and export remain planned. Add their real user entry points here when implemented. They have no passing proof or review score today.
