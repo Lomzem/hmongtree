@@ -36,17 +36,17 @@ For other controls, check shadcn-svelte first, compose its components next, and 
 
 ## prefer-shadcn-command
 
-Search with suggestions uses shadcn-svelte's Command. A person picker that opens from a field is a combobox: Command inside Popover. Feed results from the project's fuzzy matcher and turn Command's own filtering off, so ranking, tone-insensitive Hmong matching and spelling variants come from one place. A native `<datalist>` cannot rank, highlight or explain which recorded name matched.
+Search with suggestions uses shadcn-svelte's Command. A person picker that opens from a field is a combobox: Command inside Popover. Feed results from a feature-owned fuzzy matcher and turn Command's own filtering off, so ranking, tone-insensitive Hmong matching and spelling variants come from one place. A native `<datalist>` cannot rank, highlight or explain which recorded name matched.
 
 Add the Command and Popover components with the shadcn-svelte CLI if they are absent. Check the current [Command](https://www.shadcn-svelte.com/docs/components/command) and [Combobox](https://www.shadcn-svelte.com/docs/components/combobox) documentation first.
 
 ## no-conditional-field
 
-Form fields and form messages stay mounted. When a field or message appears through `{#if}`, controls after it can move, and the next click or tap can land on the wrong control. The rule rejects these inside an `{#if}`, `{:else}` or `{#each}…{:else}` branch:
+Form fields and live regions stay mounted. When a field or message appears through `{#if}`, controls after it can move, and the next click or tap can land on the wrong control. Live regions also need to exist in the DOM before their text updates, so the rule applies to live regions anywhere in a component (including page-level status banners outside a form). The rule rejects these inside an `{#if}`, `{:else}` or `{#each}…{:else}` branch:
 
-- a native `input`, `select` or `textarea`, also through `<svelte:element this="…">` with a static tag;
-- a live region: `role` of `alert`, `status` or `log` (also as a literal expression, or a conditional between literals), or any `aria-live`;
-- a shared shadcn-svelte field imported from `components/ui/` (`input`, `input-otp`, `textarea`, `select` through `Select.Root`, `checkbox`, `radio-group` or `switch`).
+- a native `input` (excluding `type="hidden"`), `select` or `textarea`, also through `<svelte:element this="…">` with a static tag;
+- a live region on an HTML element or Svelte component: `role` containing `alert`, `status` or `log` (also as a literal expression or conditional between literals), or `aria-live` other than `off`;
+- a shared shadcn-svelte field imported from `components/ui/` (`input`, `input-otp`, `textarea`, `select`, `checkbox`, `radio-group` or `switch`, including namespace member exports such as `Select.Root`, `Input.Input` or `RadioGroup.Item`).
 
 A `<form>` or `<dialog>` between the branch and the field ends the check, so it is acceptable to open a whole form conditionally. A conditional field inside that form is still rejected.
 

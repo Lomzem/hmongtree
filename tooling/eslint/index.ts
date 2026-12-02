@@ -157,58 +157,6 @@ const isSourceLocation = (value: unknown): value is SourceLocation =>
 	'end' in value &&
 	isPosition(value.end);
 
-const isSelectElement = (node: AST.SvelteElement): boolean => {
-	if (node.kind === 'html') return node.name.name === 'select';
-	if (node.kind !== 'special' || node.name.name !== 'svelte:element') return false;
-	return node.startTag.attributes.some(
-		(attribute) =>
-			attribute.type === 'SvelteSpecialDirective' &&
-			attribute.expression.type === 'Literal' &&
-			attribute.expression.value === 'select'
-	);
-};
-
-const preferShadcnSelect: Rule.RuleModule = {
-	meta: metadata('prefer-shadcn-select', 'Use the shared shadcn-svelte Select', {
-		forbidden:
-			"Import * as Select from '#lib/components/ui/select/index.js' and compose Select.Root, Trigger, Content, and Item. Preserve labels, bindings, form values, and keyboard behavior; see docs/agents/lint.md#prefer-shadcn-select."
-	}),
-	create(context) {
-		return {
-			SvelteElement(node: unknown) {
-				if (isSvelteElement(node) && isSelectElement(node)) {
-					context.report({ node: node.startTag, messageId: 'forbidden' });
-				}
-			}
-		};
-	}
-};
-
-const isDatalistElement = (node: AST.SvelteElement): boolean =>
-	node.kind === 'html' && node.name.name === 'datalist';
-
-const preferShadcnCommand: Rule.RuleModule = {
-	meta: metadata('prefer-shadcn-command', 'Use the shared shadcn-svelte Command for search', {
-		forbidden:
-			"Compose Command (inside Popover for a combobox) from '#lib/components/ui/command/index.js' with the project's fuzzy matcher instead of a native datalist. See docs/agents/lint.md#prefer-shadcn-command."
-	}),
-	create(context) {
-		return {
-			SvelteElement(node: unknown) {
-				if (isSvelteElement(node) && isDatalistElement(node)) {
-					context.report({ node: node.startTag, messageId: 'forbidden' });
-				}
-			}
-		};
-	}
-};
-
-const fieldTags = new Set(['input', 'select', 'textarea']);
-const liveRoles = new Set(['alert', 'status', 'log']);
-const boundaryTags = new Set(['form', 'dialog']);
-const fieldComponentSource =
-	/\/components\/ui\/(?:input|input-otp|textarea|select|checkbox|radio-group|switch)(?:\/|$)/;
-
 const isExpression = (value: unknown): value is Expression =>
 	typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string';
 
@@ -247,21 +195,83 @@ const staticTagName = (node: AST.SvelteElement): string | undefined => {
 	return tag;
 };
 
+const isSelectElement = (node: AST.SvelteElement): boolean => staticTagName(node) === 'select';
+
+const preferShadcnSelect: Rule.RuleModule = {
+	meta: metadata('prefer-shadcn-select', 'Use the shared shadcn-svelte Select', {
+		forbidden:
+			"Import * as Select from '#lib/components/ui/select/index.js' and compose Select.Root, Trigger, Content, and Item. Preserve labels, bindings, form values, and keyboard behavior; see docs/agents/lint.md#prefer-shadcn-select."
+	}),
+	create(context) {
+		return {
+			SvelteElement(node: unknown) {
+				if (isSvelteElement(node) && isSelectElement(node)) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+				}
+			}
+		};
+	}
+};
+
+const isDatalistElement = (node: AST.SvelteElement): boolean => staticTagName(node) === 'datalist';
+
+const preferShadcnCommand: Rule.RuleModule = {
+	meta: metadata('prefer-shadcn-command', 'Use the shared shadcn-svelte Command for search', {
+		forbidden:
+			"Compose Command (inside Popover for a combobox) from '#lib/components/ui/command/index.js' with a feature-owned fuzzy matcher instead of a native datalist. See docs/agents/lint.md#prefer-shadcn-command."
+	}),
+	create(context) {
+		return {
+			SvelteElement(node: unknown) {
+				if (isSvelteElement(node) && isDatalistElement(node)) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+				}
+			}
+		};
+	}
+};
+
+const fieldTags = new Set(['input', 'select', 'textarea']);
+const liveRoles = new Set(['alert', 'status', 'log']);
+const boundaryTags = new Set(['form', 'dialog']);
+const fieldComponentSource =
+	/\/components\/ui\/(?:input|input-otp|textarea|select|checkbox|radio-group|switch)(?:\/|$)/;
+
 const componentRoot = (node: AST.SvelteElement): string | undefined => {
 	if (node.kind !== 'component') return undefined;
 	const { name } = node;
 	if (name.type === 'Identifier') return name.name;
-	if (name.type !== 'SvelteMemberExpressionName' || name.property.name !== 'Root') return undefined;
-	return name.object.type === 'Identifier' ? name.object.name : undefined;
+	if (name.type === 'SvelteMemberExpressionName' && name.object.type === 'Identifier') {
+		return name.object.name;
+	}
+	return undefined;
+};
+
+const isHiddenInput = (node: AST.SvelteElement, tag: string): boolean => {
+	if (tag !== 'input') return false;
+	const types = attributeValues(node, 'type');
+	return (
+		types !== undefined && types.length > 0 && types.every((v) => v.toLowerCase() === 'hidden')
+	);
+};
+
+const hasLiveRole = (node: AST.SvelteElement): boolean =>
+	(attributeValues(node, 'role') ?? []).some((value) =>
+		value.split(/\s+/).some((token) => liveRoles.has(token))
+	);
+
+const hasActiveAriaLive = (node: AST.SvelteElement): boolean => {
+	const values = attributeValues(node, 'aria-live');
+	if (values === undefined) return false;
+	return values.length === 0 || values.some((value) => value.trim().toLowerCase() !== 'off');
 };
 
 const isLiveRegion = (node: AST.SvelteElement): boolean =>
-	(attributeValues(node, 'role') ?? []).some((role) => liveRoles.has(role)) ||
-	attributeValues(node, 'aria-live') !== undefined;
+	hasLiveRole(node) || hasActiveAriaLive(node);
 
-const isNativeFieldOrLiveRegion = (node: AST.SvelteElement): boolean => {
+const isNativeField = (node: AST.SvelteElement): boolean => {
 	const tag = staticTagName(node);
-	return tag !== undefined && (fieldTags.has(tag) || isLiveRegion(node));
+	return tag !== undefined && fieldTags.has(tag) && !isHiddenInput(node, tag);
 };
 
 const hasParent = (value: unknown): value is { parent: unknown } =>
@@ -300,11 +310,12 @@ const noConditionalField: Rule.RuleModule = {
 			},
 			SvelteElement(node: unknown) {
 				if (!isSvelteElement(node) || !mountedConditionally(node)) return;
+				if (isNativeField(node) || isLiveRegion(node)) {
+					context.report({ node: node.startTag, messageId: 'forbidden' });
+					return;
+				}
 				const name = componentRoot(node);
 				if (name !== undefined) components.push({ node, name });
-				if (isNativeFieldOrLiveRegion(node)) {
-					context.report({ node: node.startTag, messageId: 'forbidden' });
-				}
 			},
 			'Program:exit'() {
 				for (const { node } of components.filter((item) => fieldComponents.has(item.name))) {
@@ -325,20 +336,49 @@ const metaCopyPatterns: [RegExp, string][] = [
 		'instructsObvious'
 	],
 	[
-		/\b(?:oldest|youngest|newest|latest|earliest) first\b|\b(?:sorted|ordered|arranged|listed) (?:by|from)\b|\bin (?:alphabetical|chronological|birth) order\b/i,
+		/\b(?:oldest|youngest|newest|latest|earliest) first\b|\b(?:sorted|ordered|arranged|listed) (?:by|from)\b|(?:^|,\s*|\b(?:shown|displayed|listed|ordered|sorted|arranged)\s+)in (?:alphabetical|chronological|birth) order\b/i,
 		'announcesOrder'
 	]
 ];
 
-const metaCopyIn = (text: string) =>
-	/\s/.test(text.trim())
-		? metaCopyPatterns.find(([pattern]) => pattern.test(text))?.[1]
+const copyAttributes = new Set([
+	'placeholder',
+	'title',
+	'alt',
+	'label',
+	'aria-label',
+	'aria-description',
+	'aria-valuetext'
+]);
+
+const isCopyAttributeLiteral = (node: unknown): boolean => {
+	if (!hasParent(node)) return false;
+	const parent = node.parent;
+	if (typeof parent !== 'object' || parent === null || !('type' in parent)) return false;
+	if (parent.type !== 'SvelteAttribute' || !('key' in parent)) return false;
+	const key = parent.key;
+	return (
+		typeof key === 'object' &&
+		key !== null &&
+		'name' in key &&
+		typeof key.name === 'string' &&
+		copyAttributes.has(key.name)
+	);
+};
+
+const metaCopyIn = (text: string) => {
+	const normalized = text.trim().replace(/\s+/g, ' ');
+	return normalized.includes(' ')
+		? metaCopyPatterns.find(([pattern]) => pattern.test(normalized))?.[1]
 		: undefined;
+};
 
 const textOf = (node: unknown): string | undefined => {
 	if (typeof node !== 'object' || node === null || !('type' in node)) return undefined;
-	if ((node.type === 'SvelteText' || node.type === 'SvelteLiteral') && 'value' in node)
+	if (node.type === 'SvelteText' && 'value' in node)
 		return typeof node.value === 'string' ? node.value : undefined;
+	if (node.type === 'SvelteLiteral' && 'value' in node)
+		return isCopyAttributeLiteral(node) && typeof node.value === 'string' ? node.value : undefined;
 	if (node.type === 'Literal' && 'value' in node && typeof node.value === 'string')
 		return node.value;
 	if (

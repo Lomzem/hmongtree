@@ -33,11 +33,11 @@ Each judge evaluates the full rubric; specialist emphasis cannot replace whole-U
 
 ### Copy check
 
-Each judge collects the copy inventory for every screen and state in scope: all visible text and accessible names that are not person names, dates or user data. Use `preview_evaluate` to read `innerText` of `main` and the accessible names of controls, then list each string once with where it appears.
+Each judge collects the copy inventory for every screen and state in scope: all visible text and accessible names that are not person names, dates or user data. Use `preview_evaluate` to read `innerText` of `main` and `preview_snapshot` to read the computed accessible names of controls, then list each string once with where it appears.
 
 For each string, ask what a user loses if it is deleted. Report a finding when the answer is "nothing", when the string repeats what layout, a heading, a number or an icon already says, when it explains how to read the interface, or when it uses a sentence where a word works. Name the string, the screen, and the replacement or deletion. A copy finding is not cosmetic: an unresolved one blocks acceptance like any other actionable finding.
 
-Score each factor and the overall experience from 0 to 10 with reasons. The overall score is an explicitly justified judgment, not an average that conceals a failing journey. Anchors: 10 is exemplary within the tested scope; 9 has minor polish issues only; 8 has a meaningful usability/design defect; 7 or less has multiple material defects or incomplete core tasks. Scores are subjective evaluations, not measurements or WCAG certification. Archive all rounds rather than selecting favorable scores.
+Score each factor and the overall experience from 0 to 10 with reasons. The overall score is an explicitly justified judgment, not an average that conceals a failing journey. Anchors: 10 is exemplary within the tested scope; 9 has minor polish issues only; 8 has a meaningful usability/design defect; 7 or less has multiple material defects or incomplete core tasks. Scores are subjective evaluations, not measurements or WCAG certification. Keep every round's score and outcome in the PR description or final summary rather than selecting favorable scores (`/tmp/hmongtree-verify/` is ephemeral across reboots).
 
 ## Acceptance and iteration
 

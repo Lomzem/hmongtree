@@ -1,7 +1,19 @@
 (() => {
 	const controls =
-		'input, button, select, textarea, [role=alert], [role=status], [role=log], [aria-live]';
-	const describe = (el) => el.outerHTML.slice(0, 80);
+		'input:not([type=hidden]), button, select, textarea, [role~=alert], [role~=status], [role~=log], [aria-live]:not([aria-live=off])';
+	const describe = (el) => {
+		const tag = el.tagName ? el.tagName.toLowerCase() : 'document';
+		const id = el.id ? `#${el.id}` : '';
+		const role = el.getAttribute?.('role');
+		const slot = el.getAttribute?.('data-slot');
+		const name = el.getAttribute?.('name');
+		const attrs = [
+			role ? `[role=${role}]` : '',
+			slot ? `[data-slot=${slot}]` : '',
+			name ? `[name=${name}]` : ''
+		].join('');
+		return `${tag}${id}${attrs}`;
+	};
 	const box = (r) =>
 		`${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}`;
 	const scrollers = (root) => {
@@ -17,13 +29,24 @@
 		Promise.all(
 			document
 				.getAnimations()
-				.filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+				.filter(
+					(a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity
+				)
 				.map((a) => a.finished.catch(() => null))
 		).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	const probe = {
 		state: null,
+		rafId: null,
 		settle,
+		stop() {
+			if (this.rafId !== null) {
+				cancelAnimationFrame(this.rafId);
+				this.rafId = null;
+			}
+		},
 		arm(selector) {
+			this.stop();
+			this.state = null;
 			const root = document.querySelector(selector);
 			if (!root) return `no element matches ${selector}`;
 			const visible = [root, ...root.querySelectorAll('*')].filter((el) => {
@@ -40,9 +63,19 @@
 				scroll: new Map(scrollers(root).map((el) => [el, [el.scrollLeft, el.scrollTop]])),
 				worst: new Map()
 			};
+			const loop = () => {
+				if (!this.state) {
+					this.rafId = null;
+					return;
+				}
+				this.sample();
+				this.rafId = requestAnimationFrame(loop);
+			};
+			this.rafId = requestAnimationFrame(loop);
 			return `armed ${visible.length} elements`;
 		},
 		sample() {
+			if (!this.state) return;
 			for (const [el, a] of this.state.rects) {
 				if (!el.isConnected) continue;
 				const b = el.getBoundingClientRect();
@@ -61,7 +94,7 @@
 			return new Promise((done) => {
 				const tick = () => {
 					this.sample();
-					if (performance.now() < end) requestAnimationFrame(tick);
+					if (this.state && performance.now() < end) requestAnimationFrame(tick);
 					else done();
 				};
 				requestAnimationFrame(tick);
@@ -69,14 +102,13 @@
 		},
 		report() {
 			const s = this.state;
+			this.stop();
 			if (!s) return ['not armed'];
 			this.sample();
 			const out = [];
 			for (const [el, [x, y]] of s.scroll) {
 				if (el.isConnected && (el.scrollLeft !== x || el.scrollTop !== y))
-					out.push(
-						`scroll changed on ${describe(el).slice(0, 40)}: measurement contaminated, re-arm`
-					);
+					out.push(`scroll changed on ${describe(el)}: measurement contaminated, re-arm`);
 			}
 			if (!s.root.isConnected) out.push(`${s.selector} was replaced`);
 			for (const [el, w] of s.worst) out.push(`${describe(el)} ${box(w.a)} -> ${box(w.b)}`);

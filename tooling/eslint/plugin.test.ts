@@ -95,15 +95,14 @@ describe('comment diagnostics', () => {
 });
 
 describe('Select diagnostics', () => {
-	it('rejects a statically known dynamic native select', () => {
-		const messages = lint(
-			"<svelte:element this={'select'} />",
-			'prefer-shadcn-select',
-			'Example.svelte'
-		);
-		expect(messages).toHaveLength(1);
-		expect(messages[0]?.ruleId).toBe('project/prefer-shadcn-select');
-	});
+	it.each(["<svelte:element this={'select'} />", '<svelte:element this="select" />'])(
+		'rejects a statically known dynamic native select %s',
+		(code) => {
+			const messages = lint(code, 'prefer-shadcn-select', 'Example.svelte');
+			expect(messages).toHaveLength(1);
+			expect(messages[0]?.ruleId).toBe('project/prefer-shadcn-select');
+		}
+	);
 
 	it('rejects native selects with a manual migration guide', () => {
 		const messages = lint(
@@ -129,14 +128,24 @@ describe('Select diagnostics', () => {
 });
 
 describe('Command diagnostics', () => {
-	it('rejects a native datalist used for search suggestions', () => {
-		const messages = lint(
-			'<input list="names" /><datalist id="names"><option value="Nia Yang"></option></datalist>',
-			'prefer-shadcn-command',
-			'Example.svelte'
-		);
+	it.each([
+		'<input list="names" /><datalist id="names"><option value="Nia Yang"></option></datalist>',
+		"<svelte:element this={'datalist'} />",
+		'<svelte:element this="datalist" />'
+	])('rejects a native datalist %s', (code) => {
+		const messages = lint(code, 'prefer-shadcn-command', 'Example.svelte');
 		expect(messages).toHaveLength(1);
 		expect(messages[0]?.message).toContain('Command');
+	});
+
+	it('accepts Command composition and ordinary inputs', () => {
+		expect(
+			lint(
+				'<script>import * as Command from "#lib/components/ui/command/index.js";</script><input name="search" /><Command.Root><Command.Input /></Command.Root>',
+				'prefer-shadcn-command',
+				'Example.svelte'
+			)
+		).toEqual([]);
 	});
 });
 
@@ -158,7 +167,20 @@ describe('layout shift diagnostics', () => {
 		['a conditional textarea', '{#if more}<textarea bind:value={note}></textarea>{/if}'],
 		['a conditional status message', '{#if saved}<p role="status">Saved</p>{/if}'],
 		['a conditional log', '{#if busy}<ol role="log"><li>Step</li></ol>{/if}'],
+		['a multi-token live role', '{#if saved}<p role="alert status">Saved</p>{/if}'],
 		['a conditional aria-live region', '{#if saved}<p aria-live="polite">Saved</p>{/if}'],
+		[
+			'a conditional Svelte component with aria-live',
+			'{#if error}<Card.Content aria-live="polite">{error}</Card.Content>{/if}'
+		],
+		[
+			'a conditional Svelte component with live role',
+			'{#if error}<Alert.Root role="alert">{error}</Alert.Root>{/if}'
+		],
+		[
+			'a conditional shared field component with aria-live reported once',
+			'<script>import { Input } from \'#lib/components/ui/input/index.js\';</script>{#if more}<Input aria-live="polite" bind:value={name} />{/if}'
+		],
 		['a role written as an expression', '{#if error}<p role={"alert"}>{error}</p>{/if}'],
 		[
 			'a role chosen between live roles',
@@ -172,6 +194,14 @@ describe('layout shift diagnostics', () => {
 		[
 			'a conditional shared Input component',
 			"<script>import { Input } from '#lib/components/ui/input/index.js';</script>{#if more}<Input bind:value={name} />{/if}"
+		],
+		[
+			'a conditional namespace Input.Input component',
+			"<script>import * as Input from '#lib/components/ui/input/index.js';</script>{#if more}<Input.Input bind:value={name} />{/if}"
+		],
+		[
+			'a conditional namespace RadioGroup.Item component',
+			'<script>import * as RadioGroup from \'#lib/components/ui/radio-group/index.js\';</script>{#if more}<RadioGroup.Item value="a" />{/if}'
 		],
 		[
 			'a conditional shared Select',
@@ -193,6 +223,11 @@ describe('layout shift diagnostics', () => {
 
 	it.each([
 		['a disabled field', '<label>Until<input bind:value={to} disabled={together} /></label>'],
+		[
+			'a conditional hidden input',
+			'{#if editing}<input type="hidden" name="id" value={id} />{/if}'
+		],
+		['a conditional aria-live off region', '{#if note}<p aria-live="off">{note}</p>{/if}'],
 		['a reserved message slot', '<form><p role="alert">{error}</p><button>Save</button></form>'],
 		[
 			'a whole form opened conditionally',
@@ -224,6 +259,11 @@ describe('interface copy diagnostics', () => {
 			'describesInterface'
 		],
 		['<h3>All children, oldest first</h3>', 'Example.svelte', 'announcesOrder'],
+		['<p>All children, in birth order</p>', 'Example.svelte', 'announcesOrder'],
+		['<p>Listed in chronological order</p>', 'Example.svelte', 'announcesOrder'],
+		['<p>\n\tAll children, oldest\n\tfirst\n</p>', 'Example.svelte', 'announcesOrder'],
+		['<p>\n\tClick\n\there to add\n</p>', 'Example.svelte', 'instructsObvious'],
+		['<p>\n\tThis\n\tpage shows your family\n</p>', 'Example.svelte', 'describesInterface'],
 		[
 			'const relativeTo = (x: string) => `Labels show how each person is related to ${x}`;',
 			'messages.ts',
@@ -245,6 +285,9 @@ describe('interface copy diagnostics', () => {
 
 	it.each<[string, string]>([
 		['<h2>Nia Yang</h2><p>b. 1990</p><button>Show both on the cloth</button>', 'Example.svelte'],
+		['<button>Sort in birth order</button>', 'Example.svelte'],
+		['<p>Enter dates in chronological order.</p>', 'Example.svelte'],
+		['<p class="numbers show">Nia Yang</p>', 'Example.svelte'],
 		[
 			"const words = { legendEnded: 'Ended by death or divorce', legendBead: 'Birth order', older: 'Older than Nia' };",
 			'messages.ts'

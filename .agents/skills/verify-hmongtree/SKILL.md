@@ -46,17 +46,17 @@ Use `preview_evaluate` for read-only observable assertions, such as the current 
 Controls do not move or resize when a person uses a form. Measure each action on its own: every checkbox state change, every radio, every select, typing into each field, and a submit that fails validation. A batch of actions can hide movement that a later action reverses.
 
 1. Once per page load, call `preview_evaluate` with the contents of [layout-probe.js](layout-probe.js). It returns `layout probe ready`.
-2. Before each action, call `preview_evaluate` with `__layout.settle().then(() => __layout.arm('<form selector>'))`. The result must start with `armed`; anything else means the selector found nothing to measure.
+2. Before each action, call `preview_evaluate` with `__layout.settle().then(() => __layout.arm('<form selector>'))`. The result must start with `armed`; anything else means the selector found nothing to measure. `arm()` starts per-frame geometry sampling immediately so transient resizes during the action are captured.
 3. Do the one action with `preview_act`.
-4. Call `preview_evaluate` with `__layout.watch(600).then(() => __layout.settle()).then(() => __layout.report())`.
+4. Call `preview_evaluate` with `__layout.watch(600).then(() => __layout.settle()).then(() => __layout.report())`. `report()` stops sampling and identifies elements by tag, id, `role`, `data-slot` and `name` without serializing HTML or field values.
 
 The result must be `[]`. Record each line as a blocking finding: moved or resized elements, removed or added controls, a replaced form, and layout-shift entries inside the form. A `scroll changed` line means the measurement is contaminated; scroll the control into view, re-arm and repeat the action. Close the form only in actions that are not measured.
 
-Limits: the probe compares geometry from the moment it is armed until 600ms after the action, plus finite animations. Movement that starts later, or after a network response, needs a longer `watch`. It does not judge whether a change was intended.
+Limits: the probe compares geometry from the moment it is armed until 600ms after the action, plus running finite animations. Movement that starts later, or after a network response, needs a longer `watch`. It does not judge whether a change was intended.
 
 ## Evidence
 
-Create a unique directory under `/tmp/hmongtree-verify/`; judges use the candidate/judge layout in the review contract. Record revision and uncommitted file identity, environment mode, viewport/browser, journey/entry point, each action and resulting state, deterministic assertions and pass/fail, limitations, and artifact paths in `report.md`.
+Create a unique directory under `/tmp/hmongtree-verify/`; judges use the candidate/judge layout in the review contract. Record revision and uncommitted file identity, environment mode, viewport/browser, journey/entry point, each action and resulting state, deterministic assertions and pass/fail, limitations, and artifact paths in `report.md`. Because `/tmp` is ephemeral across reboots, copy the round summary and verdicts into the PR description or final report.
 
 Capture before/after screenshots with `preview_snapshot` using `save: true`; filter its returned metadata as described above and copy the PNG from `screenshotPath` into the evidence directory. Saved-screenshot calls may return only the file path; request a separate unsaved snapshot for the accessibility tree. Obtain a fresh ARIA ref after every screenshot/snapshot before acting. Inspect each action's error state and verify the resulting URL/rendered state after navigation settles; a successful click receipt alone does not prove navigation. Save the filtered accessibility tree alongside the screenshots. Capture both action and outcome. Inspect screenshots for clipping, spacing, visual order and actual rendered text, rather than inferring them from source. A screenshot or automated scan alone does not prove WCAG conformance. Record unavailable screen-reader or actual device coverage honestly.
 
@@ -68,4 +68,4 @@ Close only the owned verification tab with `t3_preview_close`. Stop only the ses
 
 ## Helpers
 
-No helper executable is shipped; [layout-probe.js](layout-probe.js) is a snippet for `preview_evaluate`. Commands use package scripts and browser tools available in this environment. No Playwright/Cypress harness is installed. If these browser tools are unavailable, report the drive step blocked; a curl response alone cannot substitute for UI proof. Keep this feature map current with `$maintain-verification-skill` in Codex or `/maintain-verification-skill` in Claude Code as features change.
+No helper executable is shipped; [layout-probe.js](layout-probe.js) is a snippet for `preview_evaluate`. Commands use package scripts and browser tools available in this environment. No Playwright/Cypress harness is installed. If these browser tools are unavailable, report the drive step blocked; a curl response alone cannot substitute for UI proof. Keep this feature map current as features change (using the `maintain-verification-skill` workflow when installed).
