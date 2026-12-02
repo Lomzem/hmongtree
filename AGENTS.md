@@ -14,15 +14,11 @@ Authored code must pass the enforced comment, exception, nesting, and type-safet
 
 Before authentication work, read `docs/agents/auth.md`. Before deployment, external service calls, or review automation changes, read `docs/agents/operations.md` for free-tier and manual-review constraints.
 
-Use the scripts in `package.json` as the command reference. Complete type checks, lint, behavioral tests, build, and fully redacted secret checks before shipping. Record decisions and verification in the existing `.scratch/<feature>/spec.md` at task boundaries.
+Use the scripts in `package.json` as the command reference. Complete type checks, lint, behavioral tests, build, and fully redacted secret checks before shipping.
 
 ## Agent skills
 
-Before creating, fetching, or updating issues and specs, read `docs/agents/issue-tracker.md`.
-
-Before triaging issues, read `docs/agents/triage-labels.md`.
-
-Before exploring the codebase, read `docs/agents/domain.md`.
+Before driving the app or verifying UI changes, read `.agents/skills/verify-hmongtree/SKILL.md`. Before accepting a UI increment, follow the three-judge gate in `docs/agents/ui-review.md`.
 
 ## Enforcement
 
@@ -34,9 +30,13 @@ Before exploring the codebase, read `docs/agents/domain.md`.
 | Sound types and inference                     | Strict TypeScript, unchecked-index checking, type-aware unsafe-operation rules                     |
 | Shared Select control                         | ESLint `project/prefer-shadcn-select`                                                              |
 | Theme and component variants                  | `@shadcn/lint` rules                                                                               |
+| Search and pickers use Command                | ESLint `project/prefer-shadcn-command`                                                             |
+| No layout shift in forms                      | ESLint `project/no-conditional-field`; layout-stability check in verify-hmongtree                  |
+| No interface narration in copy                | ESLint `project/no-meta-copy` for known shapes; copy check in `docs/agents/ui-review.md`           |
 | Production lint configuration stays connected | `tooling/eslint/policy.test.ts` exercises the real ESLint configuration                            |
 | Quality checks before shipping                | `verify` script in CI; Lefthook pre-commit quality checks                                          |
 | Credentials stay private                      | Ignored env files; fully redacted Gitleaks at commit, push, and CI                                 |
 | Manual CodeRabbit reviews                     | `.coderabbit.yaml` and repository dashboard overrides                                              |
+| UI acceptance                                 | Manual three-judge evidence gate in `docs/agents/ui-review.md`; CI does not score visual quality   |
 
 Feature ownership, choosing Effect appropriately, and checking shadcn before custom controls require review; the frontend and auth docs explain those judgment calls.
