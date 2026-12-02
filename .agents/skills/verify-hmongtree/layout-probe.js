@@ -48,11 +48,12 @@
 		}
 	};
 	const sampleControls = (s) => {
-		for (const el of s.controls) {
-			if (!el.isConnected) s.removed.add(describe(el));
-		}
 		const now = document.querySelector(s.selector);
-		for (const el of now ? now.querySelectorAll(controls) : []) {
+		const current = new Set(now ? now.querySelectorAll(controls) : []);
+		for (const el of s.controls) {
+			if (!current.has(el)) s.removed.add(describe(el));
+		}
+		for (const el of current) {
 			if (!s.controls.has(el)) s.added.add(describe(el));
 		}
 	};

@@ -98,7 +98,8 @@ describe('Select diagnostics', () => {
 	it.each([
 		"<svelte:element this={'select'} />",
 		'<svelte:element this="select" />',
-		"<svelte:element this={cond ? 'div' : 'select'} />"
+		"<svelte:element this={cond ? 'div' : 'select'} />",
+		"<svelte:element this={show ? 'select' : null} />"
 	])('rejects a statically known dynamic native select %s', (code) => {
 		const messages = lint(code, 'prefer-shadcn-select', 'Example.svelte');
 		expect(messages).toHaveLength(1);
@@ -133,7 +134,8 @@ describe('Command diagnostics', () => {
 		'<input list="names" /><datalist id="names"><option value="Nia Yang"></option></datalist>',
 		"<svelte:element this={'datalist'} />",
 		'<svelte:element this="datalist" />',
-		"<svelte:element this={cond ? 'div' : 'datalist'} />"
+		"<svelte:element this={cond ? 'div' : 'datalist'} />",
+		"<svelte:element this={show ? 'datalist' : null} />"
 	])('rejects a native datalist %s', (code) => {
 		const messages = lint(code, 'prefer-shadcn-command', 'Example.svelte');
 		expect(messages).toHaveLength(1);
@@ -195,6 +197,11 @@ describe('layout shift diagnostics', () => {
 			'{#if more}<svelte:element this={"input"} />{/if}'
 		],
 		[
+			'a dynamic element with a nullable input branch',
+			"{#if more}<svelte:element this={show ? 'input' : null} />{/if}"
+		],
+		['a nullable live role branch', "{#if more}<p role={err ? 'alert' : null}>{err}</p>{/if}"],
+		[
 			'a conditional shared Input component',
 			"<script>import { Input } from '#lib/components/ui/input/index.js';</script>{#if more}<Input bind:value={name} />{/if}"
 		],
@@ -221,6 +228,10 @@ describe('layout shift diagnostics', () => {
 		[
 			'a field inside a conditional element that may render a div instead of a form',
 			"{#if open}<svelte:element this={asForm ? 'form' : 'div'}><input bind:value={name} /></svelte:element>{/if}"
+		],
+		[
+			'a field inside a conditional element with a nullable form branch',
+			"{#if open}<svelte:element this={asForm ? 'form' : null}><input bind:value={name} /></svelte:element>{/if}"
 		]
 	])('rejects %s', (_, code) => {
 		const messages = lint(code, 'no-conditional-field', 'Example.svelte');
@@ -242,6 +253,10 @@ describe('layout shift diagnostics', () => {
 		[
 			'a conditional named SelectSeparator subpart',
 			"<script>import { SelectSeparator } from '#lib/components/ui/select/index.js';</script>{#if divider}<SelectSeparator />{/if}"
+		],
+		[
+			'a conditional default-imported SelectSeparator subpart',
+			"<script>import SelectSeparator from '#lib/components/ui/select/select-separator.svelte';</script>{#if divider}<SelectSeparator />{/if}"
 		],
 		['a reserved message slot', '<form><p role="alert">{error}</p><button>Save</button></form>'],
 		[
@@ -288,6 +303,11 @@ describe('interface copy diagnostics', () => {
 		],
 		["const allChildren = 'All children, oldest first';", 'messages.ts', 'announcesOrder'],
 		['<input placeholder="Click here to find someone" />', 'Example.svelte', 'instructsObvious'],
+		[
+			"<button onclick={() => notify('This page shows your family')}>Go</button>",
+			'Example.svelte',
+			'describesInterface'
+		],
 		[
 			"const hint = 'Colours show which marriage a child belongs to';",
 			'messages.ts',
