@@ -1,7 +1,13 @@
 import { ESLint } from 'eslint';
-import { expect, it } from 'vitest';
+import { beforeAll, expect, it } from 'vitest';
 
 const eslint = new ESLint();
+
+beforeAll(async () => {
+	await eslint.lintText('export const warmup = 1;', {
+		filePath: 'src/lib/features/auth/configuration.ts'
+	});
+}, 60_000);
 
 it.each([
 	[
@@ -59,7 +65,7 @@ it.each([
 			.map((message) => message.ruleId);
 		expect(errors).toContain(ruleId);
 	},
-	15_000
+	30_000
 );
 
 it.each([
@@ -78,5 +84,5 @@ it.each([
 			.map((message) => message.ruleId);
 		expect(errors).not.toContain('project/no-meta-copy');
 	},
-	15_000
+	30_000
 );

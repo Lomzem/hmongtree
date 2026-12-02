@@ -46,7 +46,7 @@ Form fields and live regions stay mounted. When a field or message appears throu
 
 - a native `input` (excluding `type="hidden"`), `select` or `textarea`, also through `<svelte:element this="…">` with a static tag;
 - a live region on an HTML element or Svelte component: `role` containing `alert`, `status` or `log` (also as a literal expression or conditional between literals), or `aria-live` other than `off`;
-- a shared shadcn-svelte field imported from `components/ui/` (`input`, `input-otp`, `textarea`, `select`, `checkbox`, `radio-group` or `switch`, including namespace member exports such as `Select.Root`, `Input.Input` or `RadioGroup.Item`).
+- an interactive shared shadcn-svelte field export imported from `components/ui/` (`input`, `input-otp`, `textarea`, `select`, `checkbox`, `radio-group` or `switch`, including `Select.Root`, `Select.Trigger`, `Input.Input`, `RadioGroup.Item` and `InputOTP.Slot`; non-interactive subparts such as `Select.Separator` are allowed).
 
 A `<form>` or `<dialog>` between the branch and the field ends the check, so it is acceptable to open a whole form conditionally. A conditional field inside that form is still rejected.
 

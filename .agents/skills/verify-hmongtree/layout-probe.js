@@ -34,6 +34,28 @@
 				)
 				.map((a) => a.finished.catch(() => null))
 		).then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	const sampleGeometry = (s) => {
+		for (const [el, a] of s.rects) {
+			if (!el.isConnected) continue;
+			const b = el.getBoundingClientRect();
+			const d = Math.max(
+				Math.abs(a.left - b.left),
+				Math.abs(a.top - b.top),
+				Math.abs(a.width - b.width),
+				Math.abs(a.height - b.height)
+			);
+			if (d > 0.5 && d > (s.worst.get(el)?.d ?? 0)) s.worst.set(el, { d, a, b });
+		}
+	};
+	const sampleControls = (s) => {
+		for (const el of s.controls) {
+			if (!el.isConnected) s.removed.add(describe(el));
+		}
+		const now = document.querySelector(s.selector);
+		for (const el of now ? now.querySelectorAll(controls) : []) {
+			if (!s.controls.has(el)) s.added.add(describe(el));
+		}
+	};
 	const probe = {
 		state: null,
 		rafId: null,
@@ -61,7 +83,9 @@
 				rects: new Map(visible.map((el) => [el, el.getBoundingClientRect()])),
 				controls: new Set(root.querySelectorAll(controls)),
 				scroll: new Map(scrollers(root).map((el) => [el, [el.scrollLeft, el.scrollTop]])),
-				worst: new Map()
+				worst: new Map(),
+				added: new Set(),
+				removed: new Set()
 			};
 			const loop = () => {
 				if (!this.state) {
@@ -76,26 +100,19 @@
 		},
 		sample() {
 			if (!this.state) return;
-			for (const [el, a] of this.state.rects) {
-				if (!el.isConnected) continue;
-				const b = el.getBoundingClientRect();
-				const d = Math.max(
-					Math.abs(a.left - b.left),
-					Math.abs(a.top - b.top),
-					Math.abs(a.width - b.width),
-					Math.abs(a.height - b.height)
-				);
-				if (d > 0.5 && d > (this.state.worst.get(el)?.d ?? 0))
-					this.state.worst.set(el, { d, a, b });
-			}
+			sampleGeometry(this.state);
+			sampleControls(this.state);
 		},
 		watch(ms = 600) {
+			if (!this.state) return Promise.resolve();
 			const end = performance.now() + ms;
 			return new Promise((done) => {
 				const tick = () => {
-					this.sample();
 					if (this.state && performance.now() < end) requestAnimationFrame(tick);
-					else done();
+					else {
+						this.sample();
+						done();
+					}
 				};
 				requestAnimationFrame(tick);
 			});
@@ -112,10 +129,9 @@
 			}
 			if (!s.root.isConnected) out.push(`${s.selector} was replaced`);
 			for (const [el, w] of s.worst) out.push(`${describe(el)} ${box(w.a)} -> ${box(w.b)}`);
-			for (const el of s.controls) if (!el.isConnected) out.push(`removed ${describe(el)}`);
+			for (const desc of s.removed) out.push(`removed ${desc}`);
+			for (const desc of s.added) out.push(`added ${desc}`);
 			const now = document.querySelector(s.selector);
-			for (const el of now ? now.querySelectorAll(controls) : [])
-				if (!s.controls.has(el)) out.push(`added ${describe(el)}`);
 			for (const e of shifts) {
 				if ((e.sources ?? []).some((src) => src.node && now?.contains(src.node)))
 					out.push(`layout-shift entry ${e.value.toFixed(4)}`);

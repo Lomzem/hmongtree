@@ -95,14 +95,15 @@ describe('comment diagnostics', () => {
 });
 
 describe('Select diagnostics', () => {
-	it.each(["<svelte:element this={'select'} />", '<svelte:element this="select" />'])(
-		'rejects a statically known dynamic native select %s',
-		(code) => {
-			const messages = lint(code, 'prefer-shadcn-select', 'Example.svelte');
-			expect(messages).toHaveLength(1);
-			expect(messages[0]?.ruleId).toBe('project/prefer-shadcn-select');
-		}
-	);
+	it.each([
+		"<svelte:element this={'select'} />",
+		'<svelte:element this="select" />',
+		"<svelte:element this={cond ? 'div' : 'select'} />"
+	])('rejects a statically known dynamic native select %s', (code) => {
+		const messages = lint(code, 'prefer-shadcn-select', 'Example.svelte');
+		expect(messages).toHaveLength(1);
+		expect(messages[0]?.ruleId).toBe('project/prefer-shadcn-select');
+	});
 
 	it('rejects native selects with a manual migration guide', () => {
 		const messages = lint(
@@ -131,7 +132,8 @@ describe('Command diagnostics', () => {
 	it.each([
 		'<input list="names" /><datalist id="names"><option value="Nia Yang"></option></datalist>',
 		"<svelte:element this={'datalist'} />",
-		'<svelte:element this="datalist" />'
+		'<svelte:element this="datalist" />',
+		"<svelte:element this={cond ? 'div' : 'datalist'} />"
 	])('rejects a native datalist %s', (code) => {
 		const messages = lint(code, 'prefer-shadcn-command', 'Example.svelte');
 		expect(messages).toHaveLength(1);
@@ -168,6 +170,7 @@ describe('layout shift diagnostics', () => {
 		['a conditional status message', '{#if saved}<p role="status">Saved</p>{/if}'],
 		['a conditional log', '{#if busy}<ol role="log"><li>Step</li></ol>{/if}'],
 		['a multi-token live role', '{#if saved}<p role="alert status">Saved</p>{/if}'],
+		['an uppercase live role', '{#if saved}<div role="ALERT">Saved</div>{/if}'],
 		['a conditional aria-live region', '{#if saved}<p aria-live="polite">Saved</p>{/if}'],
 		[
 			'a conditional Svelte component with aria-live',
@@ -214,6 +217,10 @@ describe('layout shift diagnostics', () => {
 		[
 			'a conditional field inside a conditionally opened form',
 			'{#if open}<form>{#if more}<input bind:value={name} />{/if}</form>{/if}'
+		],
+		[
+			'a field inside a conditional element that may render a div instead of a form',
+			"{#if open}<svelte:element this={asForm ? 'form' : 'div'}><input bind:value={name} /></svelte:element>{/if}"
 		]
 	])('rejects %s', (_, code) => {
 		const messages = lint(code, 'no-conditional-field', 'Example.svelte');
@@ -228,6 +235,14 @@ describe('layout shift diagnostics', () => {
 			'{#if editing}<input type="hidden" name="id" value={id} />{/if}'
 		],
 		['a conditional aria-live off region', '{#if note}<p aria-live="off">{note}</p>{/if}'],
+		[
+			'a conditional Select.Separator subpart',
+			"<script>import * as Select from '#lib/components/ui/select/index.js';</script>{#if divider}<Select.Separator />{/if}"
+		],
+		[
+			'a conditional named SelectSeparator subpart',
+			"<script>import { SelectSeparator } from '#lib/components/ui/select/index.js';</script>{#if divider}<SelectSeparator />{/if}"
+		],
 		['a reserved message slot', '<form><p role="alert">{error}</p><button>Save</button></form>'],
 		[
 			'a whole form opened conditionally',
@@ -259,10 +274,12 @@ describe('interface copy diagnostics', () => {
 			'describesInterface'
 		],
 		['<h3>All children, oldest first</h3>', 'Example.svelte', 'announcesOrder'],
+		['<p>Children (oldest first)</p>', 'Example.svelte', 'announcesOrder'],
 		['<p>All children, in birth order</p>', 'Example.svelte', 'announcesOrder'],
 		['<p>Listed in chronological order</p>', 'Example.svelte', 'announcesOrder'],
 		['<p>\n\tAll children, oldest\n\tfirst\n</p>', 'Example.svelte', 'announcesOrder'],
 		['<p>\n\tClick\n\there to add\n</p>', 'Example.svelte', 'instructsObvious'],
+		['<p>You can see every relative below.</p>', 'Example.svelte', 'instructsObvious'],
 		['<p>\n\tThis\n\tpage shows your family\n</p>', 'Example.svelte', 'describesInterface'],
 		[
 			'const relativeTo = (x: string) => `Labels show how each person is related to ${x}`;',
@@ -285,9 +302,12 @@ describe('interface copy diagnostics', () => {
 
 	it.each<[string, string]>([
 		['<h2>Nia Yang</h2><p>b. 1990</p><button>Show both on the cloth</button>', 'Example.svelte'],
+		['<button>Oldest first</button><button>Newest first</button>', 'Example.svelte'],
 		['<button>Sort in birth order</button>', 'Example.svelte'],
 		['<p>Enter dates in chronological order.</p>', 'Example.svelte'],
+		['<p>Before you can use sharing, verify your email.</p>', 'Example.svelte'],
 		['<p class="numbers show">Nia Yang</p>', 'Example.svelte'],
+		["<p class={'numbers show'}>Nia Yang</p>", 'Example.svelte'],
 		[
 			"const words = { legendEnded: 'Ended by death or divorce', legendBead: 'Birth order', older: 'Older than Nia' };",
 			'messages.ts'

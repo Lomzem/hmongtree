@@ -184,18 +184,17 @@ const attributeValues = (node: AST.SvelteElement, name: string): string[] | unde
 	return (value?.type === 'SvelteMustacheTag' && literalStrings(value.expression)) || [];
 };
 
-const staticTagName = (node: AST.SvelteElement): string | undefined => {
-	if (node.kind === 'html') return node.name.name;
-	if (node.kind !== 'special' || node.name.name !== 'svelte:element') return undefined;
+const staticTagNames = (node: AST.SvelteElement): string[] => {
+	if (node.kind === 'html') return [node.name.name];
+	if (node.kind !== 'special' || node.name.name !== 'svelte:element') return [];
 	const directive = node.startTag.attributes.find(
 		(item): item is AST.SvelteSpecialDirective => item.type === 'SvelteSpecialDirective'
 	);
-	const [tag] =
-		(directive && literalStrings(directive.expression)) ?? attributeValues(node, 'this') ?? [];
-	return tag;
+	return (directive && literalStrings(directive.expression)) ?? attributeValues(node, 'this') ?? [];
 };
 
-const isSelectElement = (node: AST.SvelteElement): boolean => staticTagName(node) === 'select';
+const isSelectElement = (node: AST.SvelteElement): boolean =>
+	staticTagNames(node).includes('select');
 
 const preferShadcnSelect: Rule.RuleModule = {
 	meta: metadata('prefer-shadcn-select', 'Use the shared shadcn-svelte Select', {
@@ -213,7 +212,8 @@ const preferShadcnSelect: Rule.RuleModule = {
 	}
 };
 
-const isDatalistElement = (node: AST.SvelteElement): boolean => staticTagName(node) === 'datalist';
+const isDatalistElement = (node: AST.SvelteElement): boolean =>
+	staticTagNames(node).includes('datalist');
 
 const preferShadcnCommand: Rule.RuleModule = {
 	meta: metadata('prefer-shadcn-command', 'Use the shared shadcn-svelte Command for search', {
@@ -235,14 +235,25 @@ const fieldTags = new Set(['input', 'select', 'textarea']);
 const liveRoles = new Set(['alert', 'status', 'log']);
 const boundaryTags = new Set(['form', 'dialog']);
 const fieldComponentSource =
-	/\/components\/ui\/(?:input|input-otp|textarea|select|checkbox|radio-group|switch)(?:\/|$)/;
+	/\/components\/ui\/(input|input-otp|textarea|select|checkbox|radio-group|switch)(?:\/|$)/;
+const fieldExportsByModule: Record<string, Set<string>> = {
+	input: new Set(['Root', 'Input']),
+	'input-otp': new Set(['Root', 'InputOTP', 'Slot', 'InputOTPSlot']),
+	textarea: new Set(['Root', 'Textarea']),
+	select: new Set(['Root', 'Select', 'Trigger', 'SelectTrigger']),
+	checkbox: new Set(['Root', 'Checkbox']),
+	'radio-group': new Set(['Root', 'RadioGroup', 'Item', 'RadioGroupItem']),
+	switch: new Set(['Root', 'Switch'])
+};
 
-const componentRoot = (node: AST.SvelteElement): string | undefined => {
+type ComponentRef = { object: string; property?: string };
+
+const componentRef = (node: AST.SvelteElement): ComponentRef | undefined => {
 	if (node.kind !== 'component') return undefined;
 	const { name } = node;
-	if (name.type === 'Identifier') return name.name;
+	if (name.type === 'Identifier') return { object: name.name };
 	if (name.type === 'SvelteMemberExpressionName' && name.object.type === 'Identifier') {
-		return name.object.name;
+		return { object: name.object.name, property: name.property.name };
 	}
 	return undefined;
 };
@@ -257,7 +268,7 @@ const isHiddenInput = (node: AST.SvelteElement, tag: string): boolean => {
 
 const hasLiveRole = (node: AST.SvelteElement): boolean =>
 	(attributeValues(node, 'role') ?? []).some((value) =>
-		value.split(/\s+/).some((token) => liveRoles.has(token))
+		value.split(/\s+/).some((token) => liveRoles.has(token.toLowerCase()))
 	);
 
 const hasActiveAriaLive = (node: AST.SvelteElement): boolean => {
@@ -269,10 +280,8 @@ const hasActiveAriaLive = (node: AST.SvelteElement): boolean => {
 const isLiveRegion = (node: AST.SvelteElement): boolean =>
 	hasLiveRole(node) || hasActiveAriaLive(node);
 
-const isNativeField = (node: AST.SvelteElement): boolean => {
-	const tag = staticTagName(node);
-	return tag !== undefined && fieldTags.has(tag) && !isHiddenInput(node, tag);
-};
+const isNativeField = (node: AST.SvelteElement): boolean =>
+	staticTagNames(node).some((tag) => fieldTags.has(tag) && !isHiddenInput(node, tag));
 
 const hasParent = (value: unknown): value is { parent: unknown } =>
 	typeof value === 'object' && value !== null && 'parent' in value;
@@ -283,8 +292,11 @@ const isConditional = (value: unknown): boolean =>
 	'type' in value &&
 	(value.type === 'SvelteIfBlock' || value.type === 'SvelteElseBlock');
 
-const isBoundary = (value: unknown): boolean =>
-	isSvelteElement(value) && boundaryTags.has(staticTagName(value) ?? '');
+const isBoundary = (value: unknown): boolean => {
+	if (!isSvelteElement(value)) return false;
+	const tags = staticTagNames(value);
+	return tags.length > 0 && tags.every((tag) => boundaryTags.has(tag));
+};
 
 const mountedConditionally = (node: AST.SvelteElement): boolean => {
 	let at: unknown = node.parent;
@@ -295,18 +307,42 @@ const mountedConditionally = (node: AST.SvelteElement): boolean => {
 	return false;
 };
 
+const importedName = (specifier: { imported: { type: string; name?: string; value?: unknown } }) =>
+	specifier.imported.type === 'Identifier'
+		? specifier.imported.name
+		: String(specifier.imported.value);
+
+const isImportedFieldComponent = (
+	ref: ComponentRef,
+	directFields: Set<string>,
+	namespaceFields: Map<string, Set<string>>
+): boolean =>
+	ref.property === undefined
+		? directFields.has(ref.object)
+		: (namespaceFields.get(ref.object)?.has(ref.property) ?? false);
+
 const noConditionalField: Rule.RuleModule = {
 	meta: metadata('no-conditional-field', 'Keep form fields and messages mounted', {
 		forbidden:
 			'Do not add or remove a form field or message with {#if}: controls after it can move. Keep it mounted and set disabled, or reserve the message space. See docs/agents/lint.md#no-conditional-field.'
 	}),
 	create(context) {
-		const fieldComponents = new Set<string>();
-		const components: { node: AST.SvelteElement; name: string }[] = [];
+		const directFields = new Set<string>();
+		const namespaceFields = new Map<string, Set<string>>();
+		const components: { node: AST.SvelteElement; ref: ComponentRef }[] = [];
 		return {
 			ImportDeclaration(node) {
-				if (!fieldComponentSource.test(String(node.source.value))) return;
-				for (const specifier of node.specifiers) fieldComponents.add(specifier.local.name);
+				const match = fieldComponentSource.exec(String(node.source.value));
+				const allowed = match?.[1] ? fieldExportsByModule[match[1]] : undefined;
+				if (!allowed) return;
+				for (const specifier of node.specifiers) {
+					if (specifier.type === 'ImportDefaultSpecifier') directFields.add(specifier.local.name);
+					if (specifier.type === 'ImportNamespaceSpecifier')
+						namespaceFields.set(specifier.local.name, allowed);
+					if (specifier.type === 'ImportSpecifier' && allowed.has(importedName(specifier) ?? '')) {
+						directFields.add(specifier.local.name);
+					}
+				}
 			},
 			SvelteElement(node: unknown) {
 				if (!isSvelteElement(node) || !mountedConditionally(node)) return;
@@ -314,11 +350,13 @@ const noConditionalField: Rule.RuleModule = {
 					context.report({ node: node.startTag, messageId: 'forbidden' });
 					return;
 				}
-				const name = componentRoot(node);
-				if (name !== undefined) components.push({ node, name });
+				const ref = componentRef(node);
+				if (ref !== undefined) components.push({ node, ref });
 			},
 			'Program:exit'() {
-				for (const { node } of components.filter((item) => fieldComponents.has(item.name))) {
+				for (const { node } of components.filter((item) =>
+					isImportedFieldComponent(item.ref, directFields, namespaceFields)
+				)) {
 					context.report({ node: node.startTag, messageId: 'forbidden' });
 				}
 			}
@@ -332,11 +370,11 @@ const metaCopyPatterns: [RegExp, string][] = [
 		'describesInterface'
 	],
 	[
-		/\b(?:click|tap|press) (?:here|below|above)\b|\bhere you can\b|\byou can (?:see|use|find|view)\b/i,
+		/\b(?:click|tap|press) (?:here|below|above)\b|\bhere you can\b|(?:^|[.!?]\s+)you can (?:see|use|find|view)\b/i,
 		'instructsObvious'
 	],
 	[
-		/\b(?:oldest|youngest|newest|latest|earliest) first\b|\b(?:sorted|ordered|arranged|listed) (?:by|from)\b|(?:^|,\s*|\b(?:shown|displayed|listed|ordered|sorted|arranged)\s+)in (?:alphabetical|chronological|birth) order\b/i,
+		/(?:,\s*|\(\s*|\b(?:shown|displayed|listed|ordered|sorted|arranged)\s+)(?:oldest|youngest|newest|latest|earliest) first\b|\b(?:sorted|ordered|arranged|listed) (?:by|from)\b|(?:^|,\s*|\b(?:shown|displayed|listed|ordered|sorted|arranged)\s+)in (?:alphabetical|chronological|birth) order\b/i,
 		'announcesOrder'
 	]
 ];
@@ -351,19 +389,24 @@ const copyAttributes = new Set([
 	'aria-valuetext'
 ]);
 
-const isCopyAttributeLiteral = (node: unknown): boolean => {
-	if (!hasParent(node)) return false;
-	const parent = node.parent;
-	if (typeof parent !== 'object' || parent === null || !('type' in parent)) return false;
-	if (parent.type !== 'SvelteAttribute' || !('key' in parent)) return false;
-	const key = parent.key;
-	return (
-		typeof key === 'object' &&
-		key !== null &&
-		'name' in key &&
-		typeof key.name === 'string' &&
-		copyAttributes.has(key.name)
-	);
+const attributeNameOf = (node: unknown): string | undefined => {
+	if (typeof node !== 'object' || node === null || !('type' in node)) return undefined;
+	if (node.type !== 'SvelteAttribute' || !('key' in node)) return undefined;
+	const key = node.key;
+	return typeof key === 'object' && key !== null && 'name' in key && typeof key.name === 'string'
+		? key.name
+		: undefined;
+};
+
+const enclosingAttributeName = (node: unknown): string | undefined => {
+	let at: unknown = hasParent(node) ? node.parent : undefined;
+	while (at !== undefined && at !== null) {
+		const name = attributeNameOf(at);
+		if (name !== undefined) return name;
+		if (isSvelteElement(at)) return undefined;
+		at = hasParent(at) ? at.parent : undefined;
+	}
+	return undefined;
 };
 
 const metaCopyIn = (text: string) => {
@@ -375,10 +418,10 @@ const metaCopyIn = (text: string) => {
 
 const textOf = (node: unknown): string | undefined => {
 	if (typeof node !== 'object' || node === null || !('type' in node)) return undefined;
-	if (node.type === 'SvelteText' && 'value' in node)
+	const attr = enclosingAttributeName(node);
+	if (attr !== undefined && !copyAttributes.has(attr)) return undefined;
+	if ((node.type === 'SvelteText' || node.type === 'SvelteLiteral') && 'value' in node)
 		return typeof node.value === 'string' ? node.value : undefined;
-	if (node.type === 'SvelteLiteral' && 'value' in node)
-		return isCopyAttributeLiteral(node) && typeof node.value === 'string' ? node.value : undefined;
 	if (node.type === 'Literal' && 'value' in node && typeof node.value === 'string')
 		return node.value;
 	if (
